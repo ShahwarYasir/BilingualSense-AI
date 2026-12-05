@@ -1,0 +1,57 @@
+{
+  "cleaning_main": {
+    "input_rows": 134053,
+    "dropped_empty": 130,
+    "dropped_urdu_script": 61,
+    "dropped_bad_label": 0,
+    "conflicting_label_texts": 144,
+    "dropped_conflicting_label_rows": 445,
+    "dropped_exact_duplicates": 11482,
+    "final_rows": 85922,
+    "dropped_overlap_with_external": 36013
+  },
+  "cleaning_external": {
+    "input_rows": 20229,
+    "dropped_empty": 113,
+    "dropped_urdu_script": 2,
+    "dropped_bad_label": 0,
+    "conflicting_label_texts": 29,
+    "dropped_conflicting_label_rows": 138,
+    "dropped_exact_duplicates": 501,
+    "final_rows": 19475
+  },
+  "splits": {
+    "train": {
+      "rows": 68737,
+      "classes": {
+        "Negative": 29508,
+        "Neutral": 23257,
+        "Positive": 15972
+      }
+    },
+    "val": {
+      "rows": 8592,
+      "classes": {
+        "Negative": 3689,
+        "Neutral": 2907,
+        "Positive": 1996
+      }
+    },
+    "test": {
+      "rows": 8593,
+      "classes": {
+        "Negative": 3689,
+        "Neutral": 2907,
+        "Positive": 1997
+      }
+    },
+    "external_test": {
+      "rows": 19475,
+      "classes": {
+        "Neutral": 8434,
+        "Positive": 5809,
+        "Negative": 5232
+      }
+    }
+  }
+}
