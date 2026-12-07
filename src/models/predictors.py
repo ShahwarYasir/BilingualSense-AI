@@ -69,3 +69,26 @@ class ANNPredictor:
         with self.torch.no_grad():
             probs = self.torch.softmax(self.net(x), dim=1)[0].numpy()
         return _result(probs, self.name, self.version, warn)
+
+
+class BiLSTMPredictor:
+    name = "bilstm"
+
+    def __init__(self, ckpt="artifacts/bilstm.pt", vocab="artifacts/bilstm_vocab.json", version="v1"):
+        import torch
+        from src.models.bilstm import BiLSTMClassifier, Vocab
+        self.torch, self.version = torch, version
+        ck = torch.load(ckpt, map_location="cpu")
+        assert ck["labels"] == LABELS, "label order mismatch"
+        self.vocab = Vocab.load(vocab)
+        assert len(self.vocab) == ck["vocab_size"], "vocab does not match checkpoint"
+        self.net = BiLSTMClassifier(ck["vocab_size"], ck["embed_dim"], ck["hidden"], ck["dropout"])
+        self.net.load_state_dict(ck["state_dict"]); self.net.eval()
+
+    def predict(self, text):
+        norm, warn = _prepare(text)                 # same normalize_text as training
+        ids, n = self.vocab.encode(norm)
+        x = self.torch.tensor([ids], dtype=self.torch.long)
+        with self.torch.no_grad():
+            probs = self.torch.softmax(self.net(x, self.torch.tensor([n])), dim=1)[0].numpy()
+        return _result(probs, self.name, self.version, warn)
