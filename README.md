@@ -143,18 +143,34 @@ These intervals reflect test-sample randomness only; each model was trained once
 
 ## Member 02 section: BiLSTM and Streamlit app
 
-> Fill in below. Keep every claim tied to a measured result; no mock numbers.
+> Every number in this section must come from `reports/bilstm_metrics.json`. Items marked _TODO_ are filled in after the final run.
 
 ### BiLSTM
-- Architecture and hyperparameters: _TODO_
-- Results (val / test / external): _TODO_. Save to `reports/bilstm_metrics.json`, then run `python -m scripts.compare_models` and update the tables above
-- Error analysis and notes: _TODO_
+- **Architecture:** token embedding (128-d, padding index 0) -> 1-layer bidirectional LSTM -> masked max-pool and mean-pool concatenated -> dropout -> linear -> ReLU -> dropout -> linear (3 classes). Code: `src/models/bilstm.py`.
+- **Tokenisation:** input is the `norm` text (`normalize_text`); tokens are words, `<url>`/`<user>` placeholders and individual punctuation/emoji characters. The vocabulary (min frequency 2, at most 50,000 tokens) is fit on the training split only. Unknown tokens map to `<unk>`; sequences are truncated to a maximum length and padded per batch.
+- **Training:** `python -m src.training.bilstm` (Adam, weight decay 1e-5, batch 128, gradient clipping 1.0, seed 42, at most 10 epochs, early stopping with patience 2). Grid of 16 configs: max length {64, 128} x hidden size {128, 256} x dropout {0.3, 0.5} x learning rate {1e-3, 5e-4}; embedding size fixed at 128. Config and epoch are chosen by **validation Macro-F1**; test and external_test are evaluated once afterwards. No class weights are used (same as the ANN).
+- **Selected config and results (val / test / external):** _TODO, copy from `reports/bilstm_metrics.json` after training_
+- **Error analysis:** _TODO_. `python -m scripts.error_analysis` writes a draft with prediction counts and random misclassified examples; review it by hand before committing. Key question: does the BiLSTM also over-predict Negative and under-predict Neutral on the external set, as the baseline and ANN do?
+- **Reproduce on Colab (T4 GPU):** open `notebooks/04_bilstm_training.ipynb`.
 
 ### Streamlit app
 - **Live demo:** _TODO (URL)_
 - Screenshots: _TODO_ (`docs/screenshots/`)
-- Run locally: `streamlit run app/streamlit_app.py`
-- Deployment notes: _TODO_
+- Run locally from the repo root (run `git lfs pull` first so the `.pt` files are real; `make_splits` is not needed for the app): `streamlit run app/streamlit_app.py`
+- **Pages:** Analyzer (model picker, prediction card, class probabilities, friendly messages for empty input and Urdu script), Model performance (reads `reports/model_comparison.csv` and the confusion-matrix PNGs), About and limitations.
+- **No mock predictions in production.** The only fake predictor is a development stub that is off unless the environment variable `BILINGUALSENSE_DEV_STUB=1` is set; when on, the Analyzer shows a red banner. If model files are missing, the app shows an error instead of guessing.
+- **Deployment notes (Streamlit Community Cloud):** main file `app/streamlit_app.py`. If the PyTorch install runs out of space, add `--extra-index-url https://download.pytorch.org/whl/cpu` as the first line of `requirements.txt`. If Git LFS files do not arrive, upload the `.pt` files to a Hugging Face model repo and set `BILINGUALSENSE_HF_REPO` (app secret) to `username/repo`; the app downloads any missing or un-pulled artifact at startup.
+- **Test checklist** (tick after running on the deployed URL):
+  - [ ] Cold start loads without error
+  - [ ] Valid English message -> label and three probabilities summing to ~100%
+  - [ ] Valid Roman Urdu message -> same
+  - [ ] Empty / whitespace input -> friendly warning, no crash
+  - [ ] Urdu-script input -> warning shown above the result
+  - [ ] Each model in the picker works (BiLSTM, ANN, baseline)
+  - [ ] Missing model file -> clear error message, no crash
+  - [ ] Model performance page shows the table and all three confusion matrices
+  - [ ] Dev-stub banner does **not** appear on the deployed app
+- **Crisis-risk component: excluded.** The dataset has sentiment labels only, so no risk classifier was trained and the app makes no crisis-detection claim.
 
 ---
 
