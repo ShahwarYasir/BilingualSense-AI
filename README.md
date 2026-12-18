@@ -37,14 +37,13 @@ Full proposal: [`docs/BilingualSense_AI_Parallel_Work_Proposal.pdf`](docs/Biling
 
 ## Project status
 
-| Area | Status |
-|---|---|
-| Dataset audit, cleaning and shared splits | Complete |
-| TF-IDF + Logistic Regression baseline | Complete |
-| TF-IDF feed-forward ANN / MLP | Complete |
-| BiLSTM model, training and predictor | Complete |
-| Streamlit sentiment analyzer and performance dashboard | Complete |
-| Comparison reports for all three models | Complete |
+| Area | Owner | Status |
+|---|---|---|
+| Dataset audit, cleaning and shared splits | Member 01 | Complete |
+| TF-IDF + Logistic Regression baseline and ANN / MLP | Member 01 | Complete |
+| BiLSTM model, training, predictor and evaluation | Member 02 | Complete |
+| Streamlit analyzer and model performance dashboard | Member 02 | Complete |
+| Three-model comparison reports | Shared | Complete |
 
 ## Pipeline
 
