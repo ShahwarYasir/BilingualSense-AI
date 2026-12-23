@@ -115,18 +115,34 @@ BiLSTM has the highest observed accuracy and Macro-F1 among these three models o
 | TF-IDF + ANN (MLP) | External test | 0.5898 | 0.5702 | 0.5983 |
 | BiLSTM | External test | 0.5980 | 0.6107 | 0.5814 |
 
-The existing paired bootstrap analysis compares ANN with the baseline only: the main-test difference is +0.002 (95% CI [-0.005, +0.010]); the external-test difference is +0.011 (95% CI [+0.006, +0.016]). It does not establish statistical significance for comparisons involving the BiLSTM.
+The existing paired bootstrap analysis compares ANN with the baseline only: the main-test difference is +0.002 (95% CI [-0.005, +0.010]); the external-test difference is +0.011 (95% CI [+0.006, +0.016]). It does not establish statistical significance for comparisons involving the BiLSTM. These intervals reflect test-sample randomness only; each model was trained once (seed 42).
 
 ### Findings
 
 - On the in-domain splits, all three models are close; the BiLSTM has the highest observed aggregate scores in these runs.
-- Scores are lower on the external test. This reflects both a domain/generalization gap and differences between the main corpus' partly LLM-assisted labels and the external human labels.
-- The baseline and ANN over-predict Negative and under-predict Neutral on external text; inspect per-class metrics before interpreting aggregate scores.
+- **In-domain, the ANN and the baseline are tied.** The ANN overfits after about 2 epochs on 50k sparse TF-IDF features, so extra capacity buys little.
+- **Scores fall about 19 points on the external set.** Sharf's human labels and the main corpus's labels agree on only about 75.5% of the texts they share (mostly Sharf-Neutral texts labeled Negative or Positive in main), and the class mix differs (main 43% Negative, external 43% Neutral). Read 0.58 as the score under a different annotation standard, not as the model's "true accuracy".
+- **The baseline and ANN over-predict Negative on external text** (about 36-37% of predictions vs 27% true) and under-predict Neutral (Neutral recall 0.52 for LogReg, 0.48 for the ANN).
+- **The ANN's external gain** comes from higher Positive recall (0.56 to 0.63) and Negative recall (0.68 to 0.71), at the cost of Neutral recall.
 - Probabilities are uncalibrated model scores, not measures of certainty.
+
+| ANN, main test | ANN, external test |
+|---|---|
+| <img src="reports/ann_confusion_test.png" width="320"> | <img src="reports/ann_confusion_external_test.png" width="320"> |
 
 | BiLSTM, main test | BiLSTM, external test |
 |---|---|
 | <img src="reports/bilstm_confusion_test.png" width="320" alt="BiLSTM test confusion matrix"> | <img src="reports/bilstm_confusion_external_test.png" width="320" alt="BiLSTM external-test confusion matrix"> |
+
+<details>
+<summary>Model configurations and training curves</summary>
+
+- **Baseline:** TF-IDF (unigram, min_df 2, up to 300k features, sublinear tf) + Logistic Regression, C = 4, no class weights (8-config grid on validation; class weights made no meaningful difference).
+- **ANN:** 50k unigram+bigram TF-IDF features, Linear(50k, 256) - ReLU - Dropout(0.3) - Linear(256, 128) - ReLU - Dropout(0.3) - Linear(128, 3), Adam lr 3e-4, weight decay 1e-5, batch 256, best epoch 2 (8-config grid, early stopping on validation Macro-F1).
+
+<img src="reports/ann_training_curves.png" width="620">
+
+</details>
 
 ---
 
@@ -202,9 +218,12 @@ The app uses saved model artifacts and reports; it does not need the training da
 
 The training scripts use the training split for fitting, validation Macro-F1 for model/configuration selection, and evaluate `test` and `external_test` after selection. The BiLSTM Colab workflow is in [`notebooks/04_bilstm_training.ipynb`](notebooks/04_bilstm_training.ipynb). Its `--quick` mode is a train/validation smoke test, not final evaluation.
 
+GPU recommended: the ANN takes about 15-25 minutes on a Colab T4.
+
 With the processed CSVs available, the project training commands are:
 
 ```bash
+python -m src.data.audit                # raw audit -> reports/dataset_audit_raw.md
 python -m src.training.baseline
 python -m src.training.ann
 python -m src.training.bilstm
@@ -230,6 +249,14 @@ predictor = BiLSTMPredictor()
 result = predictor.predict("yeh movie bohat achi thi")
 print(result["sentiment_label"])
 print(result["sentiment_scores"])
+```
+
+Example output from `ANNPredictor().predict("yeh movie bohat achi thi")`:
+
+```python
+# {'sentiment_label': 'Positive',
+#  'sentiment_scores': {'Negative': 0.003, 'Neutral': 0.011, 'Positive': 0.986},
+#  'model_name': 'tfidf_mlp', 'model_version': 'v1', 'warnings': []}
 ```
 
 The other available predictors are `BaselinePredictor` and `ANNPredictor`. Empty or whitespace-only input raises `ValueError`; Urdu-script input adds a warning. Scores are model outputs, not certainty.
