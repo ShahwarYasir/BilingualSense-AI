@@ -1,7 +1,5 @@
-"""Sentiment Analyzer page with explicit model selection and probability display."""
+"""Sentiment Analyzer page with model selection and live inference."""
 
-import altair as alt
-import pandas as pd
 import streamlit as st
 
 from app.components.loader import (
@@ -11,149 +9,175 @@ from app.components.loader import (
     dev_stub_enabled,
     load_predictor,
 )
+from app.theme import COLORS, SENTIMENT_COLORS
 from src.models.predictors import LABELS
 
 
-LABEL_COLORS = {
-    "Negative": "#F27B8A",
-    "Neutral": "#62D8E8",
-    "Positive": "#57D6A4",
-}
-EXAMPLES = [
-    ("English", "I loved the story; it was thoughtful and uplifting."),
-    ("Roman Urdu positive", "yeh movie bohat achi thi, mujhe bohat pasand ayi"),
-    ("Roman Urdu negative", "yeh film bohat buri thi, bilkul pasand nahi ayi"),
-    ("Mixed", "service bohat bad thi, lekin staff ne issue resolve kar diya"),
-]
-
-
-def _use_example(text: str) -> None:
-    st.session_state["analyzer_message"] = text
-    st.session_state.pop("analyzer_result", None)
-
-
-def _probability_chart(scores: dict, predicted_label: str) -> alt.Chart:
-    frame = pd.DataFrame(
-        [{"label": label, "probability": float(scores[label])} for label in LABELS]
-    )
-    color = alt.condition(
-        alt.datum.label == predicted_label,
-        alt.value(LABEL_COLORS[predicted_label]),
-        alt.value("#35415D"),
-    )
-    bars = alt.Chart(frame).mark_bar(cornerRadiusEnd=6, height=24).encode(
-        x=alt.X("probability:Q", scale=alt.Scale(domain=[0, 1]),
-                axis=alt.Axis(format=".0%", title=None, gridColor="#29344A")),
-        y=alt.Y("label:N", sort=list(LABELS), axis=alt.Axis(title=None, labelColor="#DDE6F8")),
-        color=color,
-        tooltip=[alt.Tooltip("label:N", title="Class"),
-                 alt.Tooltip("probability:Q", format=".1%", title="Probability")],
-    )
-    labels = alt.Chart(frame).mark_text(align="left", dx=7, color="#EAF0FF").encode(
-        x=alt.X("probability:Q", scale=alt.Scale(domain=[0, 1])),
-        y=alt.Y("label:N", sort=list(LABELS)),
-        text=alt.Text("probability:Q", format=".1%"),
-    )
-    return (bars + labels).properties(height=150)
-
-
 def render() -> None:
-    st.markdown('<div class="bs-eyebrow">Live inference</div>', unsafe_allow_html=True)
-    st.title("Sentiment Analyzer")
-    st.markdown("Choose a saved model, enter a message, and inspect its class probabilities.")
-
+    """Render sentiment analyzer page."""
+    
+    st.markdown("### Sentiment Analyzer")
+    st.caption("Real-time sentiment classification for Roman Urdu and English text")
+    
     if dev_stub_enabled():
-        st.error("DEVELOPMENT STUB ACTIVE: predictions are fake and are not produced by a trained model.")
-
+        st.error("⚠️  DEVELOPMENT STUB ACTIVE — predictions are fake, not from trained models.")
+    
+    # ── Model selector ─────────────────────────────────────────────────────
     available = set(available_models())
-    model_keys = [key for key in ("baseline", "ann", "bilstm") if key in available]
+    model_keys = [k for k in ("baseline", "ann", "bilstm") if k in available]
     if dev_stub_enabled():
         model_keys.insert(0, "stub")
+    
     if not model_keys:
-        st.error("No trained model artifacts are available. Check the artifacts folder and Git LFS pull.")
+        st.error("No trained model artifacts are available. Check the `artifacts/` folder or run `git lfs pull`.")
         return
-
-    def model_name(key: str) -> str:
-        return "DEVELOPMENT STUB (fake)" if key == "stub" else MODELS[key][0]
-
+    
+    def model_label(key: str) -> str:
+        if key == "stub":
+            return "DEVELOPMENT STUB (fake)"
+        return MODELS[key][0]
+    
     default_key = "bilstm" if "bilstm" in model_keys else model_keys[0]
-    selected_model = st.selectbox(
-        "Model",
-        model_keys,
-        index=model_keys.index(default_key),
-        format_func=model_name,
-        key="analyzer_model",
-    )
-
-    st.markdown("#### Try an example")
-    example_columns = st.columns(2)
-    for index, (label, sentence) in enumerate(EXAMPLES):
-        with example_columns[index % 2]:
-            with st.container(border=True):
-                st.caption(label)
-                st.write(sentence)
-                st.button(
-                    "Use this example",
-                    key=f"example_{index}",
-                    on_click=_use_example,
-                    args=(sentence,),
-                )
-
-    if "analyzer_message" not in st.session_state:
-        st.session_state["analyzer_message"] = ""
-    message = st.text_area(
-        "Message",
-        key="analyzer_message",
-        height=170,
-        max_chars=2000,
-        placeholder="Write a short message in English or Roman Urdu...",
-    )
-    analyze = st.button("Analyze sentiment", type="primary")
-
-    if analyze:
-        st.session_state.pop("analyzer_result", None)
-        try:
-            if selected_model == "stub":
-                from app.components.loader import DevStubPredictor
-                predictor = DevStubPredictor()
-            else:
-                predictor = load_predictor(selected_model)
-            result = predictor.predict(message)
-            st.session_state["analyzer_result"] = {
-                "input": message,
-                "model": selected_model,
-                "result": result,
-            }
-        except ValueError as exc:
-            st.warning(str(exc))
-        except ArtifactError as exc:
-            st.error(str(exc))
-        except Exception as exc:
-            st.error(f"Prediction could not be completed: {exc}")
-
-    saved = st.session_state.get("analyzer_result")
-    if not saved or saved["input"] != message or saved["model"] != selected_model:
-        return
-
-    result = saved["result"]
-    for warning in result.get("warnings", []):
-        st.warning(warning)
-
-    predicted = result["sentiment_label"]
-    confidence = float(result["sentiment_scores"][predicted])
-    st.write("")
-    with st.container(border=True):
-        left, right = st.columns([0.9, 1.1], vertical_alignment="center")
-        with left:
-            st.caption("PREDICTED SENTIMENT")
+    
+    # Layout: left = input, right = result
+    left_col, right_col = st.columns([1, 1], gap="large")
+    
+    with left_col:
+        st.markdown("#### Model Selection")
+        selected_model = st.selectbox(
+            "Choose a model",
+            model_keys,
+            index=model_keys.index(default_key),
+            format_func=model_label,
+            key="analyzer_model",
+        )
+        
+        st.markdown("#### Input Text")
+        if "analyzer_message" not in st.session_state:
+            st.session_state["analyzer_message"] = ""
+        
+        message = st.text_area(
+            "Enter Roman Urdu or English text",
+            key="analyzer_message",
+            height=200,
+            max_chars=2000,
+            placeholder="Example: yeh movie bohat achi thi, mujhe bohot pasand ayi",
+            label_visibility="collapsed",
+        )
+        
+        analyze = st.button(
+            "Analyze Sentiment",
+            type="primary",
+            use_container_width=True,
+            disabled=(not message.strip()),
+        )
+        
+        if not message.strip():
+            st.caption("⚠️  Enter text above to enable analysis")
+    
+    with right_col:
+        st.markdown("#### Prediction Result")
+        
+        # ── Run prediction ─────────────────────────────────────────────────
+        if analyze:
+            st.session_state.pop("analyzer_result", None)
+            try:
+                if selected_model == "stub":
+                    from app.components.loader import DevStubPredictor
+                    predictor = DevStubPredictor()
+                else:
+                    predictor = load_predictor(selected_model)
+                result = predictor.predict(message)
+                st.session_state["analyzer_result"] = {
+                    "input": message,
+                    "model": selected_model,
+                    "result": result,
+                }
+            except ValueError as exc:
+                st.warning(str(exc))
+            except ArtifactError as exc:
+                st.error(str(exc))
+            except Exception as exc:
+                st.error(f"Prediction failed: {exc}")
+        
+        # ── Display result ─────────────────────────────────────────────────
+        saved = st.session_state.get("analyzer_result")
+        
+        if not saved or saved["input"] != message or saved["model"] != selected_model:
             st.markdown(
-                f'<div class="bs-result-label" style="color:{LABEL_COLORS[predicted]}">{predicted}</div>',
+                '<div class="bs-result">'
+                '  <div style="color: var(--muted); text-align: center; padding: 3rem 1rem;">'
+                '    <div style="font-size: 3rem; margin-bottom: 1rem;">🤖</div>'
+                '    <div style="font-size: 1rem;">Enter text and click Analyze to see results</div>'
+                '  </div>'
+                '</div>',
                 unsafe_allow_html=True,
             )
-            st.write("")
-            st.metric("Model confidence", f"{confidence:.1%}")
-            st.caption(f"{result['model_name']} ? version {result['model_version']}")
-        with right:
-            st.markdown("#### Class probabilities")
-            st.altair_chart(_probability_chart(result["sentiment_scores"], predicted), width="stretch")
-        st.caption("Probabilities are uncalibrated model scores, not certainty.")
+        else:
+            result = saved["result"]
+            
+            # Show warnings
+            for warning in result.get("warnings", []):
+                st.warning(warning)
+            
+            predicted = result["sentiment_label"]
+            confidence = float(result["sentiment_scores"][predicted])
+            color = SENTIMENT_COLORS[predicted]
+            
+            # Result card
+            st.markdown(
+                f'<div class="bs-result">'
+                f'  <div style="margin-bottom: 1rem;">'
+                f'    <div style="color: var(--muted); font-size: 0.75rem; text-transform: uppercase; '
+                f'         letter-spacing: 0.08em; font-weight: 600; margin-bottom: 0.5rem;">Predicted Sentiment</div>'
+                f'    <div class="bs-result-label {predicted}">{predicted}</div>'
+                f'    <div style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.5rem;">'
+                f'      <span style="width: 8px; height: 8px; border-radius: 50%; background: {color};"></span>'
+                f'      <span class="mono" style="color: var(--muted); font-size: 0.9rem;">'
+                f'        Confidence: {confidence:.1%}</span>'
+                f'    </div>'
+                f'  </div>',
+                unsafe_allow_html=True,
+            )
+            
+            # Probability bars
+            st.markdown(
+                '<div style="margin-top: 1.5rem;">'
+                '  <div style="color: var(--muted); font-size: 0.75rem; text-transform: uppercase; '
+                '       letter-spacing: 0.08em; font-weight: 600; margin-bottom: 1rem;">Class Probabilities</div>',
+                unsafe_allow_html=True,
+            )
+            
+            for label in LABELS:
+                prob = float(result["sentiment_scores"][label])
+                label_color = SENTIMENT_COLORS[label]
+                is_predicted = label == predicted
+                
+                st.markdown(
+                    f'<div class="bs-prob-bar">'
+                    f'  <div class="bs-prob-label">'
+                    f'    <span class="bs-prob-label-name" style="font-weight: {"700" if is_predicted else "600"};">{label}</span>'
+                    f'    <span class="bs-prob-label-value">{prob:.1%}</span>'
+                    f'  </div>'
+                    f'  <div class="bs-prob-track">'
+                    f'    <div class="bs-prob-fill {label.lower()}" style="width: {prob*100}%;"></div>'
+                    f'  </div>'
+                    f'</div>',
+                    unsafe_allow_html=True,
+                )
+            
+            st.markdown('</div></div>', unsafe_allow_html=True)
+            
+            # Model info and disclaimer
+            st.markdown(
+                f'<div style="margin-top: 1rem; padding: 0.75rem 1rem; background: rgba(55,110,111,0.15); '
+                f'border: 1px solid rgba(55,110,111,0.3); border-radius: 12px; font-size: 0.8rem;">'
+                f'  <div style="color: var(--muted);">'
+                f'    <strong>Model:</strong> {result["model_name"]} · '
+                f'    <strong>Version:</strong> {result["model_version"]}'
+                f'  </div>'
+                f'</div>',
+                unsafe_allow_html=True,
+            )
+            
+            st.caption("ℹ️  Probabilities are uncalibrated model scores, not certainty estimates.")

@@ -1,102 +1,158 @@
-"""Home page with project facts read from the repository's reports and contracts."""
+"""Home page with cover, stats, sentiment cards, model cards and workflow."""
+
+from pathlib import Path
 
 import streamlit as st
 
 from app.components.data import read_csv, read_json
+from app.theme import COLORS, SENTIMENT_COLORS
 
-
-MODEL_SOURCES = [
-    ("TF-IDF + LogReg", "baseline", "Baseline"),
-    ("TF-IDF + ANN (MLP)", "ann", "ANN"),
-    ("BiLSTM", "bilstm", "BiLSTM"),
-]
-
-
-def _configuration(key: str, config: dict) -> str:
-    if key == "baseline":
-        ngram = "-".join(str(part) for part in config.get("ngram", [])) or "n/a"
-        return f"Word n-gram: {ngram} · C: {config.get('C', 'n/a')}"
-    if key == "ann":
-        return (f"Hidden units: {config.get('hidden', 'n/a')} · "
-                f"Dropout: {config.get('dropout', 'n/a')} · "
-                f"Learning rate: {config.get('lr', 'n/a')}")
-    return (f"Max length: {config.get('max_len', 'n/a')} · "
-            f"Hidden units: {config.get('hidden', 'n/a')} · "
-            f"Dropout: {config.get('dropout', 'n/a')} · "
-            f"Learning rate: {config.get('lr', 'n/a')}")
+# Asset paths resolved from file location
+ASSETS = Path(__file__).parents[1] / "assets"
 
 
 def render() -> None:
-    st.markdown(
-        """
-        <section class="bs-hero">
-          <div class="bs-eyebrow">University NLP project</div>
-          <h1>BilingualSense-AI</h1>
-          <p class="bs-subtle" style="font-size:1.12rem;max-width:850px">
-            Roman Urdu sentiment analysis powered by machine learning and deep learning.
-            Compare three models that classify short English and Roman Urdu messages.
-          </p>
-        </section>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    st.write("")
+    """Render home page."""
+    
+    # ── Cover image ────────────────────────────────────────────────────────
+    cover_path = ASSETS / "bilingualsense_cover.png"
+    if cover_path.exists():
+        st.markdown('<div class="bs-cover">', unsafe_allow_html=True)
+        st.image(str(cover_path), width="stretch")
+        st.markdown('</div>', unsafe_allow_html=True)
+    
+    # ── CTA button ─────────────────────────────────────────────────────────
+    col1, col2, col3 = st.columns([1, 1, 1])
+    with col2:
+        if st.button("🔍  Try the Analyzer", type="primary", use_container_width=True, key="cta_analyzer"):
+            st.session_state["nav_page"] = "Sentiment Analyzer"
+            st.rerun()
+    
+    st.markdown("<br>", unsafe_allow_html=True)
+    
+    # ── Load data ──────────────────────────────────────────────────────────
     try:
-        summary = read_json("data/splits/split_summary.json")["splits"]
+        summary = read_json("data/splits/split_summary.json")
         label_map = read_json("data/splits/label_map.json")["label2id"]
         comparison = read_csv("reports/model_comparison.csv")
     except (OSError, ValueError, KeyError) as exc:
-        st.error(f"Project summary files could not be loaded: {exc}")
+        st.error(f"Project data could not be loaded: {exc}")
         return
 
-    stats = st.columns(4)
-    for col, split, label in zip(
-        stats,
-        ("train", "val", "test", "external_test"),
-        ("Training rows", "Validation rows", "Test rows", "External test rows"),
-    ):
+    splits = summary["splits"]
+    
+    # ── Dataset split stats ────────────────────────────────────────────────
+    st.markdown("### Dataset Splits")
+    
+    split_cols = st.columns(4)
+    split_data = [
+        ("Training", "train"),
+        ("Validation", "val"),
+        ("Test", "test"),
+        ("External", "external_test"),
+    ]
+    
+    for col, (label, key) in zip(split_cols, split_data):
         with col:
-            count = summary[split]["rows"]
+            count = splits[key]["rows"]
             st.metric(label, f"{count:,}")
-
-    st.subheader("Three sentiment classes")
-    class_columns = st.columns(3)
-    for col, (label, class_id) in zip(class_columns, sorted(label_map.items(), key=lambda item: item[1])):
+    
+    st.markdown("<br>", unsafe_allow_html=True)
+    
+    # ── Sentiment classes ──────────────────────────────────────────────────
+    st.markdown("### Sentiment Classes")
+    
+    class_cols = st.columns(3)
+    class_descriptions = {
+        "Negative": "Unfavorable or critical sentiment",
+        "Neutral": "Factual, balanced, or no clear polarity",
+        "Positive": "Favorable or approving sentiment",
+    }
+    
+    for col, (label, class_id) in zip(class_cols, sorted(label_map.items(), key=lambda x: x[1])):
+        desc = class_descriptions[label]
+        color = SENTIMENT_COLORS[label]
+        
+        # Count from training split
+        train_count = splits["train"]["classes"].get(label, 0)
+        train_total = splits["train"]["rows"]
+        pct = (train_count / train_total * 100) if train_total > 0 else 0
+        
         with col:
             with st.container(border=True):
-                st.markdown(f"### {label}")
-                st.caption(f"Class index {class_id}")
-
-    st.subheader("Compare the models")
-    model_columns = st.columns(3)
-    for col, (display_name, key, short_name) in zip(model_columns, MODEL_SOURCES):
+                st.markdown(
+                    f'<div style="display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.75rem;">'
+                    f'  <span style="width: 10px; height: 10px; border-radius: 50%; background: {color};"></span>'
+                    f'  <span style="color: {color}; font-size: 1.1rem; font-weight: 700;">{label}</span>'
+                    f'  <span class="mono" style="color: var(--muted); font-size: 0.75rem; margin-left: auto;">Class {class_id}</span>'
+                    f'</div>'
+                    f'<div style="color: var(--muted); font-size: 0.85rem; margin-bottom: 0.75rem;">{desc}</div>'
+                    f'<div class="mono" style="color: var(--text); font-size: 1.3rem; font-weight: 700;">{train_count:,}</div>'
+                    f'<div style="color: var(--muted); font-size: 0.75rem;">{pct:.1f}% of training</div>',
+                    unsafe_allow_html=True,
+                )
+    
+    st.markdown("<br>", unsafe_allow_html=True)
+    
+    # ── Model comparison ───────────────────────────────────────────────────
+    st.markdown("### Model Comparison")
+    
+    model_cols = st.columns(3)
+    models = [
+        ("TF-IDF + LogReg", "baseline", "Baseline"),
+        ("TF-IDF + ANN (MLP)", "ann", "ANN"),
+        ("BiLSTM", "bilstm", "BiLSTM"),
+    ]
+    
+    for col, (model_name, key, short_name) in zip(model_cols, models):
         with col:
-            with st.container(border=True):
-                st.markdown(f"### {short_name}")
-                try:
-                    report = read_json(f"reports/{key}_metrics.json")
-                    config = report["config"]
-                    val_row = comparison[
-                        (comparison["model"] == display_name) & (comparison["split"] == "val")
-                    ]
-                    test_row = comparison[
-                        (comparison["model"] == display_name) & (comparison["split"] == "test")
-                    ]
-                    if val_row.empty or test_row.empty:
-                        st.warning("Comparison metrics are not available yet.")
-                        continue
-                    first, second = st.columns(2)
-                    first.metric("Validation Macro-F1", f"{val_row.iloc[0]['macro_f1']:.4f}")
-                    second.metric("Test Macro-F1", f"{test_row.iloc[0]['macro_f1']:.4f}")
-                    st.caption(_configuration(key, config))
-                except (OSError, ValueError, KeyError, TypeError) as exc:
-                    st.warning(f"Model summary could not be loaded: {exc}")
-
-    st.subheader("Project workflow")
+            # Get validation and test metrics
+            val_row = comparison[
+                (comparison["model"] == model_name) & (comparison["split"] == "val")
+            ]
+            test_row = comparison[
+                (comparison["model"] == model_name) & (comparison["split"] == "test")
+            ]
+            
+            if not val_row.empty and not test_row.empty:
+                val_f1 = float(val_row.iloc[0]["macro_f1"])
+                test_f1 = float(test_row.iloc[0]["macro_f1"])
+                
+                with st.container(border=True):
+                    st.markdown(f"**{short_name}**")
+                    st.markdown(f'<div style="font-size:0.75rem;color:var(--muted);margin-bottom:0.75rem;">{model_name}</div>', unsafe_allow_html=True)
+                    
+                    col_a, col_b = st.columns(2)
+                    col_a.metric("Val Macro-F1", f"{val_f1:.4f}")
+                    col_b.metric("Test Macro-F1", f"{test_f1:.4f}")
+            else:
+                st.info(f"Metrics for {short_name} not available")
+    
+    st.markdown("<br>", unsafe_allow_html=True)
+    
+    # ── Workflow ───────────────────────────────────────────────────────────
+    st.markdown("### Workflow")
+    
     st.markdown(
-        "The shared preprocessing and split contract feeds the Baseline, ANN and BiLSTM. "
-        "Models are selected using validation Macro-F1; held-out test and external-test "
-        "metrics are reported after selection. The external set is a separately sourced, "
-        "human-labeled evaluation set."
+        """
+        <div class="bs-workflow">
+          <div class="bs-workflow-step">
+            <div class="bs-workflow-icon">1</div>
+            <div class="bs-workflow-label">Clean text</div>
+          </div>
+          <div class="bs-workflow-arrow">→</div>
+          <div class="bs-workflow-step">
+            <div class="bs-workflow-icon">2</div>
+            <div class="bs-workflow-label">Run model</div>
+          </div>
+          <div class="bs-workflow-arrow">→</div>
+          <div class="bs-workflow-step">
+            <div class="bs-workflow-icon">3</div>
+            <div class="bs-workflow-label">Read sentiment</div>
+          </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
+    
+    st.caption("Preprocessing normalizes text, removes duplicates, and prevents leakage between splits.")
