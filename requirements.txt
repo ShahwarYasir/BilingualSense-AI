@@ -6,5 +6,6 @@ pyarrow
 joblib
 matplotlib
 torch
-streamlit
+streamlit>=1.68.0
+altair
 pytest
