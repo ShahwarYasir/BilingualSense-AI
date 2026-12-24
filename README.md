@@ -15,7 +15,7 @@
 ![Best test Macro-F1](https://img.shields.io/badge/Best%20test%20Macro--F1-0.783-brightgreen)
 ![Language](https://img.shields.io/badge/Language-Roman%20Urdu%20%2F%20English-0A8F6A)
 
-[Results](#results) · [Data](#data) · [Quick start](#quick-start) · [Using the models](#using-the-models) · [Limitations](#limitations)
+**[Live demo](https://bilingualsense-ai.streamlit.app/)** · [Results](#results) · [Data](#data) · [Quick start](#quick-start) · [Using the models](#using-the-models) · [Limitations](#limitations)
 
 </div>
 
@@ -161,6 +161,8 @@ The BiLSTM uses a 128-dimensional token embedding and a one-layer bidirectional 
 Detailed configuration, per-class scores and training history: [`reports/bilstm_metrics.json`](reports/bilstm_metrics.json). Training curves and confusion matrices are in `reports/`.
 
 ### Streamlit application
+
+Try the deployed app: [bilingualsense-ai.streamlit.app](https://bilingualsense-ai.streamlit.app/)
 
 Run `streamlit run app/streamlit_app.py` from the repository root. The app provides:
 
